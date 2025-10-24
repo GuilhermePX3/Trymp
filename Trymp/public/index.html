@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <script src="https://cdn.tailwindcss.com"></script>
+        <title>Rooms Manager</title>
+    </head>
+    <body class="font-sans bg-gray-900 text-gray-100 min-h-screen">
+        <div class="max-w-6xl mx-auto p-6">
+            <header class="mb-6">
+                <h1
+                    class="text-2xl font-semibold border-b-2 border-gray-700 pb-2"
+                >
+                    Rooms Manager
+                </h1>
+                <div id="status" class="italic text-gray-400 mt-2">
+                    Server:
+                    <span id="server-url" class="font-mono text-sm"
+                        >http://localhost:8080</span
+                    >
+                </div>
+            </header>
+
+            <!-- Dashboard grid: rooms | clients -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <!-- Rooms column -->
+                <section class="md:col-span-2 bg-gray-800 rounded-lg p-4">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-lg font-medium">Rooms</h2>
+                        <div class="flex items-center space-x-3">
+                            <button
+                                id="refreshRooms"
+                                class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded"
+                            >
+                                Refresh
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Rooms list (rendered as cards by JS) -->
+                    <div id="roomsList" class="space-y-3"></div>
+                </section>
+
+                <!-- Clients column -->
+                <section class="md:col-span-1 bg-gray-800 rounded-lg p-4">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-lg font-medium">Browser Clients</h2>
+                    </div>
+                    <div class="mb-4">
+                        <button
+                            id="createClient"
+                            class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded w-full"
+                        >
+                            Create Browser Client (joinRandomRoom)
+                        </button>
+                    </div>
+                    <div id="clients" class="space-y-2"></div>
+                </section>
+            </div>
+        </div>
+
+        <!-- Fixed logs console -->
+        <div class="fixed left-4 right-4 bottom-4 max-w-6xl mx-auto">
+            <div
+                class="bg-gray-900 border border-gray-700 rounded-lg p-3 shadow-lg"
+            >
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-sm text-gray-300 font-medium">
+                        Server Logs (recent)
+                    </h3>
+                    <div class="text-xs text-gray-500">Console</div>
+                </div>
+                <pre
+                    id="logs"
+                    class="h-40 overflow-auto bg-transparent text-gray-100 font-mono text-sm"
+                ></pre>
+            </div>
+        </div>
+
+        <script src="main.js"></script>
+    </body>
+</html>

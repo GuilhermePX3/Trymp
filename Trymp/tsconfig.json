@@ -1,0 +1,13 @@
+{
+    "compilerOptions": {
+        "target": "ES2020", // Alvo moderno do JavaScript
+        "module": "commonjs", // Sistema de módulos do Node.js
+        "outDir": "./dist", // Onde o JavaScript compilado irá
+        "rootDir": "./src", // Onde seu código TypeScript viverá
+        "strict": true, // Habilita checagens estritas
+        "esModuleInterop": true, // Melhora a compatibilidade com módulos CommonJS
+        "skipLibCheck": true, // Pula verificação de tipos em libs (acelera)
+        "forceConsistentCasingInFileNames": true
+    },
+    "include": ["src/**/*"] // Apenas compila arquivos dentro da pasta 'src'
+}
