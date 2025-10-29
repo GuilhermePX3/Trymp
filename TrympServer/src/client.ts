@@ -18,6 +18,7 @@ class Client {
 
         packet.writePacketId(PacketID.ClientID)
         packet.writeString(this.id)
+        packet.writeByte(Number(process.env.SEND_RATE) || 32) //tickrate
         this.emit(packet)
     }
 

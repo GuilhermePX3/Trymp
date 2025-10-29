@@ -106,7 +106,7 @@ public abstract class SyncObject : MonoBehaviour
         propsQueue.Enqueue(() => onProps(packet));
     }
 
-    private void processSend()
+    public void processSend()
     {
         if (!canSend)
             return;

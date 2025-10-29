@@ -1,7 +1,10 @@
 export enum PacketID {
     UNKNOWN = 0,
     //Update Packets - Sem enfileirar
-    ClientID = 10,
+    ClientID = 7,
+    TickRate = 8,
+    Transport = 9, // Websocket ou WebRTC
+
     InstantiateRemoteObject = 11,
     DeleteRemoteObject = 12,
     RegisterObjectID = 15,
@@ -12,7 +15,6 @@ export enum PacketID {
     ObjectProps = 19, // Recebe Propriedades extras do objeto, que nao acontecem no update
 
     // Server/Room configuration
-    TickRate = 20,
 
     //Communication Packets
     ChatMessage = 21,

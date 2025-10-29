@@ -19,14 +19,6 @@ wss.on("connection", (ws) => {
 
     console.log("[Servidor] Novo cliente conectado: ", myClient.id)
 
-    // Envia o tick rate atual da sala para o cliente alinhar sua taxa de envio
-    try {
-        const cfg = new Packet()
-        cfg.writePacketId(PacketID.TickRate)
-        cfg.writeFloat(room.tickRateHz)
-        myClient.emit(cfg)
-    } catch {}
-
     ws.on("message", (message) => {
         //console.log("[Servidor] Mensagem recebida do cliente:", message)
 

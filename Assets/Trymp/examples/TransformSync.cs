@@ -1,8 +1,6 @@
 using TMPro;
 using UnityEngine;
 
-
-
 public class TransformSync : SyncObject
 {
 
@@ -24,7 +22,7 @@ public class TransformSync : SyncObject
         SyncUpdate();
     }
 
-    public void Update()
+    public void FixedUpdate()
     {
         try
         {
@@ -39,6 +37,7 @@ public class TransformSync : SyncObject
         //Local Input, to move X and Z
         if (isLocal)
         {
+            //Input
             float moveX = Input.GetAxis("Horizontal") * 5f * Time.deltaTime;
             float moveZ = Input.GetAxis("Vertical") * 5f * Time.deltaTime;
 
@@ -54,8 +53,8 @@ public class TransformSync : SyncObject
                     pc.writeColor(color);
                 });
             }
-            
-            if (Input.GetKeyDown(KeyCode.T))
+
+            if (Input.GetKeyDown(KeyCode.T)) 
             {
                 float newSize = Random.Range(0.5f, 2f);
                 transform.localScale = new Vector3(newSize, newSize, newSize);
@@ -66,7 +65,27 @@ public class TransformSync : SyncObject
                 });
             }
         }
+        else
+        {
+            // Smoothly interpolate to server position and rotation
+            float distance = Vector3.Distance(transform.position, serverPosition);
+            float threshold = Mathf.Max(5f, speed * 0.1f); // Dynamic threshold based on speed
+
+            if (distance < threshold)
+            {
+                float lerpSpeed = Mathf.Clamp(speed * 2f + 5f, 5f, 25f); // Calculate lerp speed based on object speed
+                transform.position = Vector3.Lerp(transform.position, serverPosition, lerpSpeed * Time.deltaTime);
+                transform.rotation = Quaternion.Lerp(transform.rotation, serverRotation, Time.deltaTime * 40f);
+            }
+            else
+            {
+                transform.position = serverPosition;
+                transform.rotation = serverRotation;
+            }
+        }
     }
+    
+    float speed = 0f;
 
     protected override void beforeSend(Packet packet)
     {
@@ -79,13 +98,13 @@ public class TransformSync : SyncObject
     protected override void onReceive(Packet packet)
     {
         // Este caminho pode não ser chamado para ObjectData quando tratamos de forma efêmera no ServerClient
-        serverPosition = packet.readVector3();
-        serverRotation = packet.readQuaternion();
+        Vector3 newServerPosition = packet.readVector3();
+        Quaternion newServerRotation = packet.readQuaternion();
 
-        if (isLocal) return;
-
-        transform.position = serverPosition;
-        transform.rotation = serverRotation;
+        // Calculate speed based on position change
+        speed = Vector3.Distance(serverPosition, newServerPosition) / Time.deltaTime;
+        serverPosition = newServerPosition;
+        serverRotation = newServerRotation;
     }
 
     protected override void onProps(Packet packet)
@@ -94,7 +113,7 @@ public class TransformSync : SyncObject
         switch (prop)
         {
             case TSProps.color:
-                serverColor = packet.readColor();                
+                serverColor = packet.readColor();
                 renderer.material.color = serverColor;
                 break;
             case TSProps.size:
@@ -104,12 +123,14 @@ public class TransformSync : SyncObject
         }
     }
 
+    public Vector3 gizmoServerPos;
+
     void OnDrawGizmosSelected()
     {
         Gizmos.color = Color.green;
         Gizmos.DrawWireSphere(transform.position, gameObject.transform.localScale.magnitude / 2);
 
         Gizmos.color = Color.blue;
-        Gizmos.DrawWireSphere(serverPosition, gameObject.transform.localScale.magnitude / 2);
+        Gizmos.DrawWireSphere(gizmoServerPos, gameObject.transform.localScale.magnitude / 2);
     }
 }

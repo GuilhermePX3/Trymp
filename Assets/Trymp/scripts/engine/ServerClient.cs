@@ -12,6 +12,12 @@ struct ForegroundP
     public Packet packet;
 }
 
+public enum TransportType : byte
+{
+    WebSocket = 0,
+    WebRTC = 1
+}
+
 public class ServerClient : MonoBehaviour
 {
     public string serverUrl = "ws://localhost:8080";
@@ -23,17 +29,24 @@ public class ServerClient : MonoBehaviour
 
     public Dictionary<int, SyncObject> localObjects = new Dictionary<int, SyncObject>();
     public Dictionary<string, SyncObject> syncedObjects = new Dictionary<string, SyncObject>();
+    private Queue<ForegroundP> foregroundQueue = new Queue<ForegroundP>();
+    private Queue<Packet> packetQueue = new Queue<Packet>();
 
     // Tick scheduling from server
     public event Action OnTick;
-    public float tickRateHz = 10f; // default until server config arrives
+    public float sendRateHz = 10f; // send rate for each local object
+    public TransportType Transport = TransportType.WebSocket; // 0 = WebSocket, 1 = WebRTC
     private float nextTickTime = 0f;
+
+
+    public bool isConnected = false;
 
 
     void Start()
     {
         instance = this;
         initialize(serverUrl);
+        StartCoroutine(ServerLoop());
     }
 
     public void initialize(string url)
@@ -50,7 +63,7 @@ public class ServerClient : MonoBehaviour
         {
             isConnected = true;
             // initialize next tick
-            nextTickTime = Time.time + Mathf.Max(0.001f, 1f / Mathf.Max(1f, tickRateHz));
+            nextTickTime = Time.time + Mathf.Max(0.001f, 1f / Mathf.Max(1f, sendRateHz));
             // Envia imediatamente quaisquer pacotes enfileirados após a conexão
             while (packetQueue.Count > 0)
             {
@@ -64,6 +77,8 @@ public class ServerClient : MonoBehaviour
             isConnected = false;
             clientId = "";
 
+            
+
             foreach (var obj in syncedObjects.Values)
             {
                 obj.destroySyncObject();
@@ -74,9 +89,7 @@ public class ServerClient : MonoBehaviour
         ws.Connect();
     }
 
-    private Queue<ForegroundP> foregroundQueue = new Queue<ForegroundP>();
-    private Queue<Packet> packetQueue = new Queue<Packet>();
-    public bool isConnected = false;
+   
 
     public void emit(Packet packet)
     {
@@ -90,8 +103,28 @@ public class ServerClient : MonoBehaviour
         }
     }
 
+
+    System.Collections.IEnumerator ServerLoop()
+    {
+        while (true)
+        {
+            yield return new WaitForSeconds(1f / sendRateHz);
+            foreach (var obj in syncedObjects.Values)
+            {
+                obj.processSend();
+            }
+        }
+    }
+
     public void Update()
     {
+
+        while (packetQueue.Count > 0)
+        {
+            Packet queuedPacket = packetQueue.Dequeue();
+            ws.Send(queuedPacket.bytes);
+        }
+
         // Processa a fila de instanciação
         while (foregroundQueue.Count > 0)
         {
@@ -100,7 +133,7 @@ public class ServerClient : MonoBehaviour
         }
 
         // Tick loop aligned to server tickRate
-        float interval = 1f / Mathf.Max(1f, tickRateHz);
+        float interval = 1f / Mathf.Max(1f, sendRateHz);
         while (Time.time >= nextTickTime)
         {
             nextTickTime += interval;
@@ -121,106 +154,106 @@ public class ServerClient : MonoBehaviour
                 break;
 
             case PacketID.RegisterObjectID:
-            {
-                Debug.Log("Processing RegisterObjectID packet");
-                int instanceID = packet.readInt();
-
-                if (localObjects.ContainsKey(instanceID))
                 {
-                    localObjects[instanceID].id = packet.readString();
-                    syncedObjects[localObjects[instanceID].id] = localObjects[instanceID];
+                    Debug.Log("Processing RegisterObjectID packet");
+                    int instanceID = packet.readInt();
 
-                    // Agora deve enviar o InstantiateRemoteObject para os outros clientes
-                    var sender = new Packet();
-                    sender.writePacketId(PacketID.InstantiateRemoteObject);
-                    sender.writeInt16(localObjects[instanceID].prefabIndex);
-                    sender.writeString(localObjects[instanceID].id);
-                    emit(sender);
+                    if (localObjects.ContainsKey(instanceID))
+                    {
+                        localObjects[instanceID].id = packet.readString();
+                        syncedObjects[localObjects[instanceID].id] = localObjects[instanceID];
+
+                        // Agora deve enviar o InstantiateRemoteObject para os outros clientes
+                        var sender = new Packet();
+                        sender.writePacketId(PacketID.InstantiateRemoteObject);
+                        sender.writeInt16(localObjects[instanceID].prefabIndex);
+                        sender.writeString(localObjects[instanceID].id);
+                        emit(sender);
+                    }
+                    break;
                 }
-                break;
-            }
 
             case PacketID.InstantiateRemoteObject:
-            {
-                int prefabId = packet.readInt16();
-                string remoteId = packet.readString();
-
-                // Evita instanciar duas vezes o mesmo objeto
-                if (syncedObjects.ContainsKey(remoteId))
                 {
-                    Debug.LogWarning($"Objeto remoto {remoteId} já existente. Ignorando InstantiateRemoteObject.");
-                    break;
-                }
+                    int prefabId = packet.readInt16();
+                    string remoteId = packet.readString();
 
-                // Valida índice de prefab
-                if (prefabId < 0 || prefabId >= serverObjectPrefabs.serverPrefabs.Length)
-                {
-                    Debug.LogError($"PrefabId inválido {prefabId}. Tamanho: {serverObjectPrefabs.serverPrefabs.Length}");
-                    break;
-                }
+                    // Evita instanciar duas vezes o mesmo objeto
+                    if (syncedObjects.ContainsKey(remoteId))
+                    {
+                        Debug.LogWarning($"Objeto remoto {remoteId} já existente. Ignorando InstantiateRemoteObject.");
+                        break;
+                    }
 
-                Debug.Log($"Servidor recebeu InstantiateRemoteObject packet. PID = {prefabId}, RID = {remoteId}");
+                    // Valida índice de prefab
+                    if (prefabId < 0 || prefabId >= serverObjectPrefabs.serverPrefabs.Length)
+                    {
+                        Debug.LogError($"PrefabId inválido {prefabId}. Tamanho: {serverObjectPrefabs.serverPrefabs.Length}");
+                        break;
+                    }
 
-                var prefab = serverObjectPrefabs.serverPrefabs[prefabId];
+                    Debug.Log($"Servidor recebeu InstantiateRemoteObject packet. PID = {prefabId}, RID = {remoteId}");
+
+                    var prefab = serverObjectPrefabs.serverPrefabs[prefabId];
                     if (prefab == null)
                     {
                         Debug.LogError($"Prefab na posição {prefabId} é nulo no ServerObjectPrefabs.");
                         break;
                     }
                     // Evita auto-registro de objetos remotos (suprime Awake->initialize)
-                prefab.isLocal = false;
+                    prefab.isLocal = false;
 
-                SyncObject syncObject = Instantiate(prefab, Vector3.zero, Quaternion.identity);
+                    SyncObject syncObject = Instantiate(prefab, Vector3.zero, Quaternion.identity);
 
-                syncObject.id = remoteId;
-                syncObject.isLocal = false;
+                    syncObject.id = remoteId;
+                    syncObject.isLocal = false;
 
-                syncedObjects.Add(remoteId, syncObject);
-                break;
-            }
+                    syncedObjects.Add(remoteId, syncObject);
+                    break;
+                }
 
             case PacketID.ObjectActive:
-            {
-                Debug.Log("Processing ObjectActive packet");
-                string objectID = packet.readString();
-                byte active = packet.readByte();
-
-                if (syncedObjects.ContainsKey(objectID))
                 {
-                    var obj = syncedObjects[objectID];
-                    if (!obj.isLocal)
+                    Debug.Log("Processing ObjectActive packet");
+                    string objectID = packet.readString();
+                    byte active = packet.readByte();
+
+                    if (syncedObjects.ContainsKey(objectID))
                     {
-                        obj.gameObject.SetActive(active != 0);
+                        var obj = syncedObjects[objectID];
+                        if (!obj.isLocal)
+                        {
+                            obj.gameObject.SetActive(active != 0);
+                        }
                     }
+                    break;
                 }
-                break;
-            }
 
             case PacketID.ObjectProps:
-            {
-                Debug.Log("Processing ObjectProps packet");
-                string objectID = packet.readString();
-                if (syncedObjects.ContainsKey(objectID))
                 {
-                    var obj = syncedObjects[objectID];
-                    // Enfileira processamento de propriedades
-                    obj.processProps(packet);
+                    Debug.Log("Processing ObjectProps packet");
+                    string objectID = packet.readString();
+                    if (syncedObjects.ContainsKey(objectID))
+                    {
+                        var obj = syncedObjects[objectID];
+                        // Enfileira processamento de propriedades
+                        obj.processProps(packet);
+                    }
+                    else
+                    {
+                        Debug.LogWarning("Received props for unknown object ID: " + objectID);
+                    }
+                    break;
                 }
-                else
-                {
-                    Debug.LogWarning("Received props for unknown object ID: " + objectID);
-                }
-                break;
-            }
 
             case PacketID.TickRate:
-            {
-                Debug.Log("Processing TickRate packet");
-                float rate = packet.readFloat();
-                tickRateHz = Mathf.Clamp(rate, 1f, 240f);
-                nextTickTime = Time.time + Mathf.Max(0.001f, 1f / tickRateHz);
-                break;
-            }
+                {
+                    Debug.Log("Processing TickRate packet");
+                    float rate = packet.readFloat();
+                    sendRateHz = Mathf.Clamp(rate, 1f, 240f);
+                    nextTickTime = Time.time + Mathf.Max(0.001f, 1f / sendRateHz);
+                    break;
+                }
         }
     }
 
@@ -242,21 +275,23 @@ public class ServerClient : MonoBehaviour
                     {
                         //Não precisa ser em fila / Background
                         clientId = packet.readString();
+                        sendRateHz = packet.readByte(); //
+                        Transport = (TransportType)packet.readByte();
                     }
 
                     break;
                 case PacketID.DeleteRemoteObject:
-                {
-                    // Handle delete remote object if needed
-                    string objectID = packet.readString();
-
-                    if (syncedObjects.ContainsKey(objectID))
                     {
-                        syncedObjects[objectID].destroySyncObject(); //Lida com a destruição em uma fila interna
-                        syncedObjects.Remove(objectID);
+                        // Handle delete remote object if needed
+                        string objectID = packet.readString();
+
+                        if (syncedObjects.ContainsKey(objectID))
+                        {
+                            syncedObjects[objectID].destroySyncObject(); //Lida com a destruição em uma fila interna
+                            syncedObjects.Remove(objectID);
+                        }
                     }
-                }
-                break;
+                    break;
                 case PacketID.ObjectData:
                     {
                         //O SyncObject lida com uma fila internamente
@@ -281,8 +316,8 @@ public class ServerClient : MonoBehaviour
             Debug.LogError($"Erro ao processar pacote: {ex.Message}\n{ex.StackTrace}");
         }
     }
-    
-    #if UNITY_EDITOR
+
+#if UNITY_EDITOR
     //Quando o editor parar de rodar, força desconexão do socket
     void OnApplicationQuit()
     {
@@ -292,7 +327,7 @@ public class ServerClient : MonoBehaviour
             ws = null;
         }
     }
-    #endif
+#endif
 }
 
 
